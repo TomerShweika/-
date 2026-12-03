@@ -156,7 +156,8 @@ function admV(me){
  <div class="card"><h2>הוספת תלמיד</h2><label>שם מלא</label><input id="an"><label>תעודת זהות (נדרשת לכניסה)</label><input id="ai" inputmode="numeric"><label>שיעור</label><select id="ag">${D.groups.map(g=>`<option value="${g.id}">${e(g.name)}</option>`).join('')}</select><label>טלפון חכם</label><select id="as"><option value="1">יש</option><option value="0">אין</option></select><div style="margin-top:12px"><button class="btn big" data-a="addstud">הוסף תלמיד</button></div></div>
  <div class="card"><h2>רבנים ומנהלים (${staff.length})</h2>${staff.map(s=>`<div class="req"><div class="row"><span><b>${e(s.name)}</b> <span class="mut">· ${RN[s.role]}${G(s.shiur_id)?' · '+e(G(s.shiur_id).name):''}</span></span><span class="row" style="gap:6px"><button class="btn sm" data-a="rstpw" data-id="${s.id}">${s.id===me.id?'שנה סיסמה':'אפס סיסמה'}</button>${s.id===me.id?'':`<button class="btn sm no" data-a="rmstaff" data-id="${s.id}">הסר</button>`}</span></div><div class="row" style="margin-top:6px;flex-wrap:nowrap"><input id="si${s.id}" inputmode="numeric" value="${e(s.id_num||'')}" placeholder="ת״ז" style="padding:8px"><button class="btn sm" data-a="sid" data-id="${s.id}">שמור ת״ז</button></div></div>`).join('')}
  <label>הוספה – שם פרטי ומשפחה</label><input id="sn"><label>תעודת זהות</label><input id="sz" inputmode="numeric"><label>תפקיד</label><select id="sr"><option value="mech">מחנך</option><option value="mgr">מנהל</option></select><label>שיעור (למחנך)</label><select id="sg"><option value="">—</option>${D.groups.map(g=>`<option value="${g.id}">${e(g.name)}</option>`).join('')}</select><label>סיסמה התחלתית (אפשר להשאיר ריק, והוא יקבע אותה בכניסה הראשונה)</label><input id="sp"><div style="margin-top:12px"><button class="btn big" data-a="addstaff">הוסף</button></div></div>
- <div class="card"><h2>ייבוא תלמידים מאקסל</h2><p class="mut">רמת ארבל נקראת מעמודת "שם המוסד" ונוצרת כקבוצה נפרדת. תלמיד שכבר קיים יועבר לקבוצה הנכונה ולא יוכפל.</p><p class="mut">עמודות: שם מלא, כיתה, מספר ת״ז (נדרש לכניסה), ואופציונלי: טלפון חכם – "לא". שיעורים ו׳–ח׳ נכנסים לקבוצת "בוגרים", וכולל ל"אברכים".</p><input type="file" id="xf" accept=".xlsx,.xls,.csv"></div>`}
+ <div class="card"><h2>ייבוא תלמידים מאקסל</h2><p class="mut">רמת ארבל נקראת מעמודת "שם המוסד" ונוצרת כקבוצה נפרדת. תלמיד שכבר קיים יועבר לקבוצה הנכונה ולא יוכפל.</p><p class="mut">עמודות: שם מלא, כיתה, מספר ת״ז (נדרש לכניסה), ואופציונלי: טלפון חכם – "לא". שיעורים ו׳–ח׳ נכנסים לקבוצת "בוגרים", וכולל ל"אברכים".</p><input type="file" id="xf" accept=".xlsx,.xls,.csv"></div>
+ <div class="card"><h2>עדכון ת״ז בלבד מאקסל</h2><p class="mut">לא מוסיף תלמידים ולא מזיז בין שיעורים. מוצא כל תלמיד קיים לפי השם (גם אם סדר השם הפוך) וממלא לו את הת״ז. תלמיד שכבר יש לו ת״ז אחרת לא ישתנה. בסוף תופיע רשימה של מי שלא נמצא.</p><input type="file" id="xfi" accept=".xlsx,.xls,.csv"></div>`}
 
 function render(){
  const me=U&&P(U.id);$('lo').style.display=me?'':'none';
@@ -165,7 +166,7 @@ function render(){
  const tabs=me.role==='student'?[]:me.role==='mech'?['group']:['group','admin'];
  V=me.role==='student'?'me':tabs.includes(V)?V:tabs[0];
  $('tabs').innerHTML=tabs.length>1?tabs.map(t=>`<button data-a="tab" data-id="${t}" class="${V===t?'on':''}">${t==='group'?'שיעורים':'ניהול'}</button>`).join(''):'';
- $('app').innerHTML=(V==='me'?meV(me):V==='group'?grpV(me):admV(me))+(msg?`<div class="card">${e(msg)}</div>`:'');
+ $('app').innerHTML=(V==='me'?meV(me):V==='group'?grpV(me):admV(me))+(msg?`<div class="card" style="white-space:pre-line">${e(msg)}</div>`:'');
 }
 function tryEnter(p){if(p.role!=='student'){AP=p;pick=null;msg='';render()}else enter(p)}
 function enter(p){AP=null;U={id:p.id};localStorage.setItem('u',JSON.stringify(U));pick=null;msg='';V='';render()}
@@ -178,25 +179,69 @@ function login(v){
  if(m.length>1){pick=m;return render()}
  tryEnter(m[0])}
 
+async function readX(f){const wb=XLSX.read(await f.arrayBuffer(),{type:'array'}),aoa=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''});
+  // זיהוי גמיש של כותרות: מתעלם מרווחים, נקודות, גרשיים ומקפים ("ת.ז", "ת״ז", "מס' זהות", "תעודת זהות"...)
+  const nk=k=>String(k).replace(/["'׳״`.\s\-_:]/g,''),isName=h=>/^(שםמלא|שםהתלמיד|שםפרטיומשפחה|שםומשפחה|שם)$/.test(h);
+  let hi=aoa.slice(0,15).findIndex(r=>r.some(c=>isName(nk(c))||nk(c)==='שםפרטי'));if(hi<0)hi=0;
+  const raw=(aoa[hi]||[]).map(c=>String(c).trim()),H=raw.map(nk),cx=re=>H.findIndex(h=>re.test(h));
+  const cN=H.findIndex(isName),cF=cx(/^שםפרטי$/),cL=cx(/^שםמשפחה$/),cC=cx(/^(כיתה|שיעור|שכבה)$/),cI=cx(/^(שםהמוסד|מוסד)$/),cR=cx(/^תפקיד$/),cS=cx(/טלפוןחכם|סמארטפון/),cZ=cx(/^(מספר|מס)?(תז|תעודתזהות|זהות|מספרזהות)$|זהות/);
+  if(cN<0&&cF<0)throw new Error('לא נמצאה עמודת "שם מלא". הכותרות בקובץ: '+raw.filter(Boolean).join(', '));
+  const v=(a,i)=>i<0?'':String(a[i]??'').trim();
+  const rows=aoa.slice(hi+1).map(a=>({name:(cN>=0?v(a,cN):v(a,cF)+' '+v(a,cL)).replace(/\s+/g,' ').trim(),cls:v(a,cC),inst:v(a,cI),role:v(a,cR),sp:v(a,cS),id:v(a,cZ)})).filter(r=>r.name);
+  return {rows,raw,cZ}}
+const gnX=r=>{const c=r.cls;return /ארבל/.test(r.inst)?'רמת ארבל':/^שיעור\s*[ו-ח]['׳]?$/.test(c)?'בוגרים':c==='כולל'?'אברכים':c||'ללא שיעור'};
+const idX=r=>{const d=String(r.id||'').replace(/\D/g,'');return d.length>=5?d.padStart(9,'0'):null};
+// שם בסדר מילים קבוע, כדי ש"כהן יצחק" ו"יצחק כהן" ייחשבו אותו שם
+const wk=n=>nz(n).split(' ').filter(Boolean).sort().join(' ');
+
+// עדכון ת״ז בלבד: לא מוסיף תלמידים ולא מזיז בין שיעורים
+async function impId(f){
+ if(!f)return;let t='';
+ try{const {rows,raw,cZ}=await readX(f);
+  if(cZ<0)throw new Error('לא נמצאה עמודת ת״ז בקובץ. הכותרות שנמצאו: '+raw.filter(Boolean).join(', '));
+  const st=D.people.filter(p=>p.role==='student'),byN={};st.forEach(p=>(byN[wk(p.name)]=byN[wk(p.name)]||[]).push(p));
+  const taken={};D.people.forEach(p=>{const n=nid(p.id_num);if(n)taken[n]=p});
+  const upd=[],nf=[],amb=[],conf=[],dupl=[];let same=0,noid=0;
+  rows.forEach(r=>{const idn=idX(r);if(!idn){noid++;return}
+   let c=byN[wk(r.name)]||[];
+   if(c.length>1){const g=gnX(r),c2=c.filter(p=>(G(p.shiur_id)||{}).name===g);if(c2.length)c=c2}
+   if(!c.length)return nf.push(r.name);
+   if(c.length>1)return amb.push(r.name);
+   const p=c[0],cur=nid(p.id_num);
+   if(cur===idn)return same++;
+   if(cur)return conf.push(p.name);
+   if(taken[idn]&&taken[idn].id!==p.id)return dupl.push(p.name);
+   taken[idn]=p;upd.push([p.id,idn])});
+  for(const u of upd){const r=await sb.from('people').update({id_num:u[1]}).eq('id',u[0]);if(r.error)throw r.error}
+  const ls=(h,a)=>a.length?'\n'+h+' ('+a.length+'): '+a.slice(0,20).join(', ')+(a.length>20?' ועוד…':''):'';
+  t='✓ עודכנה ת״ז ל-'+upd.length+' תלמידים'+(same?' · '+same+' כבר היו מעודכנים':'')+(noid?' · '+noid+' שורות בלי מספר':'')
+   +ls('לא נמצאו במערכת',nf)+ls('כמה תלמידים באותו שם – לעדכן ידנית',amb)+ls('יש כבר ת״ז אחרת – לא שונתה',conf)+ls('הת״ז כבר שייכת למישהו אחר',dupl)}
+ catch(x){t='שגיאה: '+(x.message||'לא ניתן לקרוא את הקובץ')}
+ msg=t;await load();render()}
+
 async function imp(f){
  if(!f)return;let t='';
- try{const wb=XLSX.read(await f.arrayBuffer(),{type:'array'}),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''});
-  const gn=r=>{const c=String(r['כיתה']||r['שיעור']||'').trim();return /ארבל/.test(r['שם המוסד'])?'רמת ארבל':/^שיעור\s*[ו-ח]$/.test(c)?'בוגרים':c==='כולל'?'אברכים':c||'ללא שיעור'};
+ try{const {rows,raw,cZ}=await readX(f);
+  const gn=gnX;
   const gm={};D.groups.forEach(g=>gm[g.name]=g.id);
   const names=[...new Set(rows.map(gn))].filter(n=>!gm[n]);
   if(names.length){const r=await sb.from('shiurim').insert(names.map(name=>({name}))).select();if(r.error)throw r.error;r.data.forEach(g=>gm[g.name]=g.id)}
-  const ex=new Set(D.people.filter(p=>p.role!=='student').map(p=>p.name+p.role)),byId={},byName={},upd=[],add=[];D.people.filter(p=>p.role==='student').forEach(p=>{if(p.id_num)byId[nid(p.id_num)]=p;(byName[p.name]=byName[p.name]||[]).push(p)});
-  rows.forEach(r=>{const name=String(r['שם מלא']||r['שם']||'').trim();if(!name)return;const sid=gm[gn(r)],role=/מחנך/.test(r['תפקיד'])?'mech':/מנהל/.test(r['תפקיד'])?'mgr':'student';const idn=(x=>x.length>=5?x.padStart(9,'0'):null)(String(r['מספר ת"ז']||r['מספר ת״ז']||r['ת"ז']||r['ת״ז']||'').replace(/\D/g,''));
-  if(role==='student'){const o=idn?byId[idn]:null;
-   if(o){if(o.id&&o.shiur_id!==sid)upd.push([o.id,sid,null]);return}
-   const l=(byName[name]||[]).filter(p=>!p.id_num&&!p.cl);
-   if(idn&&l.length){const c=l[0];c.cl=1;byId[idn]=c;upd.push([c.id,sid,idn]);return}
-   if(!idn&&(byName[name]||[]).length)return;
-   if(idn)byId[idn]={id:null,shiur_id:sid};else(byName[name]=byName[name]||[]).push({id:null,cl:1})}
-  else{if(ex.has(name+role))return;ex.add(name+role)}
-  add.push({name,role,id_num:idn,shiur_id:sid,smartphone:String(r['טלפון חכם']).trim()!=='לא'})});
+  const ex=new Set(D.people.filter(p=>p.role!=='student').map(p=>nz(p.name)+p.role)),byId={},byName={},upd=[],add=[];let idc=0;
+  D.people.filter(p=>p.role==='student').forEach(p=>{if(nid(p.id_num))byId[nid(p.id_num)]=p;(byName[nz(p.name)]=byName[nz(p.name)]||[]).push(p)});
+  rows.forEach(r=>{const name=r.name,k=nz(name),sid=gm[gn(r)],role=/מחנך/.test(r.role)?'mech':/מנהל/.test(r.role)?'mgr':'student';
+   const d=r.id.replace(/\D/g,''),idn=d.length>=5?d.padStart(9,'0'):null;if(idn)idc++;
+   if(role==='student'){const o=idn?byId[idn]:null;
+    if(o){if(o.id&&o.shiur_id!==sid)upd.push([o.id,sid,null]);return}
+    const l=(byName[k]||[]).filter(p=>!nid(p.id_num)&&!p.cl);
+    if(idn&&l.length){const c=l[0];c.cl=1;byId[idn]=c;if(c.id)upd.push([c.id,sid,idn]);return}
+    if(!idn&&(byName[k]||[]).length)return;
+    if(idn)byId[idn]={id:null,shiur_id:sid};else(byName[k]=byName[k]||[]).push({id:null,cl:1})}
+   else{if(ex.has(k+role))return;ex.add(k+role)}
+   add.push({name,role,id_num:idn,shiur_id:sid,smartphone:r.sp!=='לא'})});
   for(let i=0;i<add.length;i+=200){const r=await sb.from('people').insert(add.slice(i,i+200));if(r.error)throw r.error}
-  for(const u of upd){const r=await sb.from('people').update(u[2]?{shiur_id:u[1],id_num:u[2]}:{shiur_id:u[1]}).eq('id',u[0]);if(r.error)throw r.error}t='נוספו '+add.length+', עודכנו '+upd.length}catch(x){t='שגיאה בייבוא: '+(x.message||'לא ניתן לקרוא את הקובץ')}
+  for(const u of upd){const r=await sb.from('people').update(u[2]?{shiur_id:u[1],id_num:u[2]}:{shiur_id:u[1]}).eq('id',u[0]);if(r.error)throw r.error}
+  t='נוספו '+add.length+', עודכנו '+upd.length+' (מתוכם '+upd.filter(u=>u[2]).length+' קיבלו ת״ז). '+(cZ<0?'⚠ לא נמצאה עמודת ת״ז בקובץ. הכותרות שנמצאו: '+raw.filter(Boolean).join(', '):'עמודת ת״ז: "'+raw[cZ]+'" – נמצא מספר ב-'+idc+' מתוך '+rows.length+' שורות.')}
+ catch(x){t='שגיאה בייבוא: '+(x.message||'לא ניתן לקרוא את הקובץ')}
  msg=t;await load();render()}
 
 // הסרת אדם כולל הנוכחות והבקשות שלו (כדי שהמחיקה לא תיחסם)
@@ -247,7 +292,7 @@ document.addEventListener('click',async ev=>{
  if(a==='addstaff'){const n=$('sn').value.trim(),iv=nid($('sz').value)||null,r=$('sr').value,g=$('sg').value;if(!n){msg='נא למלא שם';return render()}if(!iv){msg='נא למלא תעודת זהות';return render()}const dd=dup(iv);if(dd){msg='ת״ז זו כבר שייכת ל'+dd.name;return render()}const pv=$('sp').value;let pw=null;if(pv){const sl=crypto.randomUUID().slice(0,8);pw=sl+':'+await hp(pv,sl)}return run(()=>sb.from('people').insert({name:n,role:r,id_num:iv,shiur_id:r==='mech'&&g?+g:null,smartphone:true,pw}))}
  if(a==='rmstaff'){if(!confirm('להסיר את '+P(id).name+'?'))return;return run(()=>rmPerson(id))}
 });
-document.addEventListener('change',ev=>{if(ev.target.id==='gs'){GS=+ev.target.value;E=null;render()}if(ev.target.id==='xf')imp(ev.target.files[0])});
+document.addEventListener('change',ev=>{if(ev.target.id==='gs'){GS=+ev.target.value;E=null;render()}if(ev.target.id==='xf')imp(ev.target.files[0]);if(ev.target.id==='xfi'){msg='מעדכן…';render();impId(ev.target.files[0])}});
 document.addEventListener('input',ev=>{if(ev.target.id==='qs'){QS=ev.target.value;$('sres').innerHTML=stuRes(QS)}});
 document.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&ev.target.id==='ln')login(ev.target.value)});
 (async()=>{await load();ping();render()})();

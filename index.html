@@ -72,7 +72,7 @@ async function load(){
  today=ds(Date.now());tom=ds(Date.now()+864e5);
  const r=await Promise.all([sb.from('people').select('*').limit(5000),sb.from('shiurim').select('*').order('id'),sb.from('requests').select('*').limit(5000),sb.from('checkins').select('*').eq('date',today).limit(5000)]);
  const er=r.map(x=>x.error).find(Boolean);
- if(er){$('app').innerHTML='<div class="card">שגיאת חיבור למסד הנתונים: '+e(er.message)+'</div>';throw er}
+ if(er){$('app').innerHTML='<div class="card">שגיאת חיבור למסד הנתונים: '+e(er.message)+'<div class="mut" style="margin-top:6px">בדוק חיבור לאינטרנט ורענן את הדף. אם זה חוזר – ייתכן שפרויקט ה-Supabase מושהה.</div></div>';throw er}
  D={people:r[0].data,groups:r[1].data,reqs:r[2].data,chk:r[3].data};
  if(!D.people.some(p=>isM(p.role))){const ins=await sb.from('people').insert({name:'תומר שוויקה',role:'mgr',smartphone:true});if(ins.error){$('app').innerHTML='<div class="card">שגיאה ביצירת מנהל ראשון: '+e(ins.error.message)+'</div>';throw ins.error}return load()}
  await loadAl();
@@ -179,6 +179,13 @@ function login(v){
  if(m.length>1){pick=m;return render()}
  tryEnter(m[0])}
 
+// שליחת הרבה עדכונים: 4 במקביל, עד 4 ניסיונות לכל אחד, בלי לעצור את כולם בגלל תקלה אחת
+async function many(list,fn){let i=0,ok=0,fail=0,last='';
+ const w=async()=>{while(i<list.length){const x=list[i++];let done=false;
+  for(let k=0;k<4&&!done;k++){try{const r=await fn(x);if(r&&r.error)throw r.error;done=true}catch(er){last=er.message||String(er);await new Promise(z=>setTimeout(z,600*(k+1)))}}
+  done?ok++:fail++}};
+ await Promise.all([w(),w(),w(),w()]);return {ok,fail,last}}
+
 async function readX(f){const wb=XLSX.read(await f.arrayBuffer(),{type:'array'}),aoa=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''});
   // זיהוי גמיש של כותרות: מתעלם מרווחים, נקודות, גרשיים ומקפים ("ת.ז", "ת״ז", "מס' זהות", "תעודת זהות"...)
   const nk=k=>String(k).replace(/["'׳״`.\s\-_:]/g,''),isName=h=>/^(שםמלא|שםהתלמיד|שםפרטיומשפחה|שםומשפחה|שם)$/.test(h);
@@ -212,9 +219,9 @@ async function impId(f){
    if(cur)return conf.push(p.name);
    if(taken[idn]&&taken[idn].id!==p.id)return dupl.push(p.name);
    taken[idn]=p;upd.push([p.id,idn])});
-  for(const u of upd){const r=await sb.from('people').update({id_num:u[1]}).eq('id',u[0]);if(r.error)throw r.error}
+  const R=await many(upd,u=>sb.from('people').update({id_num:u[1]}).eq('id',u[0]));
   const ls=(h,a)=>a.length?'\n'+h+' ('+a.length+'): '+a.slice(0,20).join(', ')+(a.length>20?' ועוד…':''):'';
-  t='✓ עודכנה ת״ז ל-'+upd.length+' תלמידים'+(same?' · '+same+' כבר היו מעודכנים':'')+(noid?' · '+noid+' שורות בלי מספר':'')
+  t='✓ עודכנה ת״ז ל-'+R.ok+' תלמידים'+(R.fail?'\n⚠ '+R.fail+' עדכונים נכשלו בגלל תקלת חיבור ('+R.last+'). פשוט בחר את הקובץ שוב – מי שכבר עודכן לא ישתנה.':'')+(same?' · '+same+' כבר היו מעודכנים':'')+(noid?' · '+noid+' שורות בלי מספר':'')
    +ls('לא נמצאו במערכת',nf)+ls('כמה תלמידים באותו שם – לעדכן ידנית',amb)+ls('יש כבר ת״ז אחרת – לא שונתה',conf)+ls('הת״ז כבר שייכת למישהו אחר',dupl)}
  catch(x){t='שגיאה: '+(x.message||'לא ניתן לקרוא את הקובץ')}
  msg=t;await load();render()}
@@ -239,8 +246,8 @@ async function imp(f){
    else{if(ex.has(k+role))return;ex.add(k+role)}
    add.push({name,role,id_num:idn,shiur_id:sid,smartphone:r.sp!=='לא'})});
   for(let i=0;i<add.length;i+=200){const r=await sb.from('people').insert(add.slice(i,i+200));if(r.error)throw r.error}
-  for(const u of upd){const r=await sb.from('people').update(u[2]?{shiur_id:u[1],id_num:u[2]}:{shiur_id:u[1]}).eq('id',u[0]);if(r.error)throw r.error}
-  t='נוספו '+add.length+', עודכנו '+upd.length+' (מתוכם '+upd.filter(u=>u[2]).length+' קיבלו ת״ז). '+(cZ<0?'⚠ לא נמצאה עמודת ת״ז בקובץ. הכותרות שנמצאו: '+raw.filter(Boolean).join(', '):'עמודת ת״ז: "'+raw[cZ]+'" – נמצא מספר ב-'+idc+' מתוך '+rows.length+' שורות.')}
+  const R=await many(upd,u=>sb.from('people').update(u[2]?{shiur_id:u[1],id_num:u[2]}:{shiur_id:u[1]}).eq('id',u[0]));
+  t=(R.fail?'⚠ '+R.fail+' עדכונים נכשלו בגלל תקלת חיבור – בחר את הקובץ שוב.\n':'')+'נוספו '+add.length+', עודכנו '+R.ok+' (מתוכם '+upd.filter(u=>u[2]).length+' קיבלו ת״ז). '+(cZ<0?'⚠ לא נמצאה עמודת ת״ז בקובץ. הכותרות שנמצאו: '+raw.filter(Boolean).join(', '):'עמודת ת״ז: "'+raw[cZ]+'" – נמצא מספר ב-'+idc+' מתוך '+rows.length+' שורות.')}
  catch(x){t='שגיאה בייבוא: '+(x.message||'לא ניתן לקרוא את הקובץ')}
  msg=t;await load();render()}
 

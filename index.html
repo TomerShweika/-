@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>נוכחות ויציאות</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{--bg:#f6f4ef;--card:#fff;--tx:#1f2a37;--mut:#6b7280;--br:#e5e1d8;--pri:#2f5d50;--g:#2e9e5b;--y:#d9a31b;--r:#d24d3f;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#16191d;--card:#20252b;--tx:#eceff3;--mut:#9aa3ad;--br:#333a42;--pri:#6fb8a1}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;line-height:1.45;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.wrap{max-width:680px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:4px 0 12px}h2{font-size:16px;margin:0 0 10px}
+.tabs{display:flex;gap:6px;background:var(--card);border:1px solid var(--br);border-radius:14px;padding:4px;margin-bottom:14px}
+.tabs:empty{display:none}
+.tabs button{flex:1;border:0;background:none;color:var(--mut);padding:10px;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer}
+.tabs button.on{background:var(--pri);color:#fff}
+.card{background:var(--card);border:1px solid var(--br);border-radius:16px;padding:14px;margin-bottom:12px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+label{display:block;font-size:13px;color:var(--mut);margin:8px 0 4px}
+select,input{width:100%;padding:11px;border-radius:10px;border:1px solid var(--br);background:var(--bg);color:var(--tx);font-size:15px}
+button.btn{border:0;border-radius:12px;padding:12px 16px;font-size:15px;font-weight:600;cursor:pointer;background:var(--pri);color:#fff}
+button.big{width:100%;padding:16px;font-size:17px}button.ok{background:var(--g)}button.no{background:var(--r)}button.sm{padding:8px 14px;font-size:14px}
+button:disabled{opacity:.5}
+.pill{font-size:12px;padding:3px 10px;border-radius:99px;font-weight:600;color:#fff;white-space:nowrap}
+.pw{background:var(--y)}.pa{background:var(--g)}.pd{background:var(--r)}.po{background:#5b7aa6}
+.mut{color:var(--mut);font-size:13px}
+.bar{height:10px;background:var(--br);border-radius:9px;overflow:hidden;margin-top:6px;position:relative}
+.bar i{display:block;height:100%;border-radius:9px}
+.mk{position:absolute;top:0;bottom:0;width:2px;background:var(--tx);inset-inline-start:90%}
+.req{border-top:1px solid var(--br);padding:10px 0}.req:first-of-type{border-top:0}
+.empty{color:var(--mut);text-align:center;padding:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="row"><h1>📖 נוכחות ויציאות</h1><button class="btn sm" id="lo" data-a="logout" style="display:none">יציאה</button></div>
+<div class="tabs" id="tabs"></div>
+<div id="app"><div class="empty">טוען…</div></div>
+</div>
+<script>
+const sb=supabase.createClient('https://cwhtcdmgmxbgwzljyhbm.supabase.co','sb_publishable_d52iDXAHBWeS5xmiR1quPQ_xgGNPkFR');
+const today=new Date().toLocaleDateString('en-CA'),tom=new Date(Date.now()+864e5).toLocaleDateString('en-CA');
+let D={people:[],groups:[],reqs:[],chk:[]},U=null,V='',GS=null,msg='',pick=null;
+try{U=JSON.parse(localStorage.getItem('u')||'null')}catch(x){}
+const $=id=>document.getElementById(id);
+const e=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const P=id=>D.people.find(p=>p.id===id),G=id=>D.groups.find(g=>g.id===id);
+const isM=r=>r==='mgr'||r==='head',RN={student:'תלמיד',mech:'מחנך',mgr:'מנהל',head:'ראש ישיבה'};
+const studs=g=>D.people.filter(p=>p.role==='student'&&(g==null||p.shiur_id===g));
+const quota=g=>Math.max(1,Math.floor(studs(g).length*.1));
+const outOn=(g,d)=>D.reqs.filter(r=>r.status==='approved'&&r.date===d&&(P(r.person_id)||{}).shiur_id===g).length;
+const here=id=>D.chk.some(c=>c.person_id===id);
+const fmt=d=>new Date(d+'T12:00').toLocaleDateString('he-IL',{weekday:'long',day:'numeric',month:'numeric'});
+const nz=s=>String(s||'').replace(/["'׳״]/g,'').replace(/[-־]/g,' ').replace(/\s+/g,' ').trim();
+async function load(){
+ const r=await Promise.all([sb.from('people').select('*').limit(5000),sb.from('shiurim').select('*').order('id'),sb.from('requests').select('*').limit(5000),sb.from('checkins').select('*').eq('date',today).limit(5000)]);
+ const er=r.map(x=>x.error).find(Boolean);
+ if(er){$('app').innerHTML='<div class="card">שגיאת חיבור למסד הנתונים: '+e(er.message)+'</div>';throw er}
+ D={people:r[0].data,groups:r[1].data,reqs:r[2].data,chk:r[3].data};
+ if(!D.people.some(p=>isM(p.role))){const ins=await sb.from('people').insert({name:'תומר שוויקה',role:'mgr',smartphone:true});if(ins.error){$('app').innerHTML='<div class="card">שגיאה ביצירת מנהל ראשון: '+e(ins.error.message)+'</div>';throw ins.error}return load()}
+}
+const pill=s=>({pending:'<span class="pill pw">ממתין</span>',approved:'<span class="pill pa">אושר</span>',rejected:'<span class="pill pd">נדחה</span>'})[s];
+const bar=(l,n,t)=>{const p=Math.round(n/(t||1)*100);return `<div class="row"><b>${e(l)}</b><span class="mut">${n}/${t} · ${p}% (יעד 90%)</span></div><div class="bar"><i style="width:${p}%;background:${p>=90?'var(--g)':'var(--r)'}"></i><span class="mk"></span></div>`};
+const meter=(g,d)=>{const u=outOn(g,d),a=quota(g),c=u>a?'var(--r)':u===a?'var(--y)':'var(--g)';return `<div class="row"><b>מכסת יציאות</b><span class="mut">${u} מתוך ${a}</span></div><div class="bar"><i style="width:${Math.min(100,u/a*100)}%;background:${c}"></i></div>`};
+const presentN=g=>studs(g).filter(s=>here(s.id)).length;
+
+function loginV(){
+ return `<div class="card" style="margin-top:20px"><h2>כניסה</h2><label>שם פרטי ומשפחה</label><input id="ln" autocomplete="off" placeholder="למשל: יצחק כהן"><div style="margin-top:12px"><button class="btn big" data-a="login">כניסה</button></div><div class="mut" style="margin-top:10px">${pick?'יש כמה בשם הזה, מי אתה?'+pick.map(p=>`<div style="margin-top:8px"><button class="btn sm" data-a="pick" data-id="${p.id}">${e(p.name)} · ${RN[p.role]}${G(p.shiur_id)?' · '+e(G(p.shiur_id).name):''}</button></div>`).join(''):e(msg)}</div></div>`}
+
+function meV(me){
+ const mine=D.reqs.filter(r=>r.person_id===me.id).sort((a,b)=>b.id-a.id),fr=D.people.filter(p=>p.role==='student'&&p.shiur_id===me.shiur_id&&!p.smartphone&&p.id!==me.id),d=here(me.id);
+ return `<div class="card"><b>שלום ${e(me.name)}</b> <span class="mut">· ${e((G(me.shiur_id)||{}).name||'')}</span></div>
+ <div class="card"><h2>נוכחות היום</h2><button class="btn big ${d?'':'ok'}" data-a="checkin" ${d?'disabled':''}>${d?'✓ סומנת כנוכח היום':'אני נוכח היום'}</button></div>
+ ${fr.length?`<div class="card"><h2>דיווח עבור חברים בלי טלפון חכם</h2>${fr.map(f=>`<div class="req row"><span>📵 ${e(f.name)}</span>${here(f.id)?'<span class="pill pa">דווח ✓</span>':`<button class="btn sm" data-a="friend" data-id="${f.id}">ראיתי אותו – סמן נוכח</button>`}</div>`).join('')}</div>`:''}
+ <div class="card"><h2>בקשת יציאה</h2><label>תאריך</label><input type="date" id="rd" value="${tom}" min="${today}"><label>סיבה</label><select id="rr"><option>רופא</option><option>משפחה</option><option>שמחה</option><option>אחר</option></select><div style="margin-top:12px"><button class="btn big" data-a="req">שלח בקשה</button></div></div>
+ <div class="card"><h2>הבקשות שלי</h2>${mine.length?mine.map(r=>`<div class="req row"><span>${fmt(r.date)} · ${e(r.reason)}</span>${pill(r.status)}</div>`).join(''):'<div class="empty">אין בקשות</div>'}</div>`}
+
+function grpV(me){
+ const g=me.role==='mech'?me.shiur_id:(GS||(D.groups[0]||{}).id);if(!g)return '<div class="card empty">אין שיעורים במערכת</div>';
+ const l=studs(g).sort((a,b)=>a.name.localeCompare(b.name,'he')),pend=D.reqs.filter(r=>r.status==='pending'&&(P(r.person_id)||{}).shiur_id===g);
+ const rows=l.map(s=>{const out=D.reqs.some(r=>r.person_id===s.id&&r.date===today&&r.status==='approved'),pe=D.reqs.some(r=>r.person_id===s.id&&r.date===today&&r.status==='pending'),h=D.chk.find(c=>c.person_id===s.id),n=D.reqs.filter(r=>r.person_id===s.id&&r.status==='approved').length;
+  const b=out?'<span class="pill po">יצא באישור</span>':h?'<span class="pill pa">נוכח</span>':pe?'<span class="pill pw">בקשה ממתינה</span>':'<span class="pill pd">לא דיווח</span>';
+  return `<div class="req row"><div>${s.smartphone?'':'📵 '}<b>${e(s.name)}</b><div class="mut">יציאות מאושרות: ${n}${h&&h.reported_by&&h.reported_by!==s.name?' · דווח ע״י '+e(h.reported_by):''}</div></div><div class="row" style="gap:6px">${b}${!h&&!out?`<button class="btn sm" data-a="mark" data-id="${s.id}">סמן נוכח</button>`:''}</div></div>`}).join('');
+ return `${me.role==='mech'?'':`<div class="card"><label>שיעור</label><select id="gs">${D.groups.map(x=>`<option value="${x.id}" ${x.id===g?'selected':''}>${e(x.name)}</option>`).join('')}</select></div>`}
+ <div class="card"><h2>${e(G(g).name)}</h2>${bar('נוכחות היום',presentN(g),l.length)}<div style="margin-top:12px">${meter(g,today)}</div></div>
+ <div class="card"><h2>בקשות ממתינות (${pend.length})</h2>${pend.length?pend.map(r=>{const s=P(r.person_id);return `<div class="req"><div class="row"><b>${e(s.name)}</b><span class="mut">${fmt(r.date)} · ${e(r.reason)}</span></div>${meter(g,r.date)}${outOn(g,r.date)>=quota(g)?'<div class="mut" style="color:var(--r)">⚠ המכסה מלאה בתאריך הזה</div>':''}<div class="row" style="margin-top:8px;justify-content:flex-start"><button class="btn sm ok" data-a="ok" data-id="${r.id}">אשר</button><button class="btn sm no" data-a="no" data-id="${r.id}">דחה</button></div></div>`}).join(''):'<div class="empty">אין בקשות ממתינות</div>'}</div>
+ <div class="card"><h2>התלמידים (${l.length})</h2>${rows||'<div class="empty">אין תלמידים</div>'}</div>`}
+
+function admV(me){
+ const staff=D.people.filter(p=>p.role!=='student'),all=studs(),n=all.filter(s=>here(s.id)).length;
+ return `<div class="card"><h2>נוכחות היום – יעד 90%</h2><div style="margin-bottom:14px">${bar('כלל הישיבה',n,all.length)}</div>${D.groups.map(g=>`<div style="margin-bottom:12px">${bar(g.name,presentN(g.id),studs(g.id).length)}</div>`).join('')}</div>
+ <div class="card"><h2>רבנים ומנהלים (${staff.length})</h2>${staff.map(s=>`<div class="req row"><span><b>${e(s.name)}</b> <span class="mut">· ${RN[s.role]}${G(s.shiur_id)?' · '+e(G(s.shiur_id).name):''}</span></span>${s.id===me.id?'':`<button class="btn sm no" data-a="rmstaff" data-id="${s.id}">הסר</button>`}</div>`).join('')}
+ <label>הוספה – שם פרטי ומשפחה</label><input id="sn"><label>תפקיד</label><select id="sr"><option value="mech">מחנך</option><option value="mgr">מנהל</option></select><label>שיעור (למחנך)</label><select id="sg"><option value="">—</option>${D.groups.map(g=>`<option value="${g.id}">${e(g.name)}</option>`).join('')}</select><div style="margin-top:12px"><button class="btn big" data-a="addstaff">הוסף</button></div></div>
+ <div class="card"><h2>ייבוא תלמידים מאקסל</h2><p class="mut">עמודות: שם מלא, כיתה (ואופציונלי: טלפון חכם – "לא"). שיעורים ו׳–ח׳ נכנסים לקבוצת "בוגרים", וכולל ל"אברכים". עמודות ת״ז וטלפון אינן נקראות. שמות שכבר קיימים לא יוכפלו.</p><input type="file" id="xf" accept=".xlsx,.xls,.csv"></div>`}
+
+function render(){
+ const me=U&&P(U.id);$('lo').style.display=me?'':'none';
+ if(!me){U=null;$('tabs').innerHTML='';$('app').innerHTML=loginV();return}
+ const tabs=me.role==='student'?[]:me.role==='mech'?['group']:['group','admin'];
+ V=me.role==='student'?'me':tabs.includes(V)?V:tabs[0];
+ $('tabs').innerHTML=tabs.length>1?tabs.map(t=>`<button data-a="tab" data-id="${t}" class="${V===t?'on':''}">${t==='group'?'שיעורים':'ניהול'}</button>`).join(''):'';
+ $('app').innerHTML=(V==='me'?meV(me):V==='group'?grpV(me):admV(me))+(msg?`<div class="card">${e(msg)}</div>`:'');
+}
+function enter(p){U={id:p.id};localStorage.setItem('u',JSON.stringify(U));pick=null;msg='';V='';render()}
+function login(v){
+ const w=nz(v).split(' ').filter(Boolean);msg='';pick=null;
+ if(w.length<2){msg='נא להקליד שם פרטי ומשפחה';return render()}
+ const m=D.people.filter(p=>{const n=nz(p.name).split(' ');return w.every(x=>n.includes(x))});
+ if(!m.length){msg='השם לא נמצא ברשימה. בדוק איות או פנה להנהלה';return render()}
+ if(m.length>1){pick=m;return render()}
+ enter(m[0])}
+
+async function imp(f){
+ if(!f)return;let t='';
+ try{const wb=XLSX.read(await f.arrayBuffer(),{type:'array'}),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''});
+  const gn=c=>{c=String(c).trim();return /^שיעור\s*[ו-ח]$/.test(c)?'בוגרים':c==='כולל'?'אברכים':c||'ללא שיעור'};
+  const gm={};D.groups.forEach(g=>gm[g.name]=g.id);
+  const names=[...new Set(rows.map(r=>gn(r['כיתה']||r['שיעור'])))].filter(n=>!gm[n]);
+  if(names.length){const r=await sb.from('shiurim').insert(names.map(name=>({name}))).select();if(r.error)throw r.error;r.data.forEach(g=>gm[g.name]=g.id)}
+  const ex=new Set(D.people.map(p=>p.name+'|'+p.shiur_id));const add=[];
+  rows.forEach(r=>{const name=String(r['שם מלא']||r['שם']||'').trim();if(!name)return;const sid=gm[gn(r['כיתה']||r['שיעור'])],role=/מחנך/.test(r['תפקיד'])?'mech':/מנהל/.test(r['תפקיד'])?'mgr':'student',k=name+'|'+sid;if(ex.has(k))return;ex.add(k);add.push({name,role,shiur_id:sid,smartphone:String(r['טלפון חכם']).trim()!=='לא'})});
+  for(let i=0;i<add.length;i+=200){const r=await sb.from('people').insert(add.slice(i,i+200));if(r.error)throw r.error}
+  t='נוספו '+add.length+' אנשים'}catch(x){t='שגיאה בייבוא: '+(x.message||'לא ניתן לקרוא את הקובץ')}
+ msg=t;await load();render()}
+
+document.addEventListener('click',async ev=>{
+ const t=ev.target.closest('[data-a]');if(!t)return;const a=t.dataset.a,id=+t.dataset.id||t.dataset.id,me=U&&P(U.id);
+ if(a==='login')return login($('ln').value);
+ if(a==='pick')return enter(P(id));
+ if(a==='logout'){U=null;localStorage.removeItem('u');msg='';return render()}
+ if(a==='tab'){V=id;msg='';return render()}
+ const run=async f=>{t.disabled=true;msg='';const r=await f();if(r&&r.error)msg='שגיאה: '+r.error.message;await load();render()};
+ const ci=(pid,by)=>sb.from('checkins').upsert({person_id:pid,date:today,reported_by:by},{onConflict:'person_id,date'});
+ if(a==='checkin')return run(()=>ci(me.id,me.name));
+ if(a==='friend'||a==='mark')return run(()=>ci(id,me.name));
+ if(a==='req')return run(()=>sb.from('requests').insert({person_id:me.id,date:$('rd').value||tom,reason:$('rr').value}));
+ if(a==='ok'||a==='no')return run(()=>sb.from('requests').update({status:a==='ok'?'approved':'rejected',decided_by:me.name}).eq('id',id));
+ if(a==='addstaff'){const n=$('sn').value.trim(),r=$('sr').value,g=$('sg').value;if(!n){msg='נא למלא שם';return render()}return run(()=>sb.from('people').insert({name:n,role:r,shiur_id:r==='mech'&&g?+g:null,smartphone:true}))}
+ if(a==='rmstaff')return run(()=>sb.from('people').delete().eq('id',id));
+});
+document.addEventListener('change',ev=>{if(ev.target.id==='gs'){GS=+ev.target.value;render()}if(ev.target.id==='xf')imp(ev.target.files[0])});
+document.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&ev.target.id==='ln')login(ev.target.value)});
+(async()=>{await load();render()})();
+</script>
+</body>
+</html>

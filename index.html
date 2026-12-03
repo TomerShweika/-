@@ -7,7 +7,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
-:root{--bg:#f6f4ef;--card:#fff;--tx:#1f2a37;--mut:#6b7280;--br:#e5e1d8;--pri:#2f5d50;--g:#2e9e5b;--y:#d9a31b;--r:#d24d3f;color-scheme:light dark}
+:root{--bg:#f6f4ef;--card:#fff;--tx:#1f2a37;--mut:#6b7280;--br:#e5e1d8;--pri:#2f5d50;--g:#2e9e5b;--y:#d9a31b;--r:#d24d3f;--lv:#c27a2c;--ml:#6b7a3a;color-scheme:light dark}
 @media (prefers-color-scheme:dark){:root{--bg:#16191d;--card:#20252b;--tx:#eceff3;--mut:#9aa3ad;--br:#333a42;--pri:#6fb8a1}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;line-height:1.45;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
@@ -18,20 +18,24 @@ h1{font-size:20px;margin:4px 0 12px}h2{font-size:16px;margin:0 0 10px}
 .tabs button{flex:1;border:0;background:none;color:var(--mut);padding:10px;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer}
 .tabs button.on{background:var(--pri);color:#fff}
 .card{background:var(--card);border:1px solid var(--br);border-radius:16px;padding:14px;margin-bottom:12px}
+.warn{border-color:var(--y)}
 .row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 label{display:block;font-size:13px;color:var(--mut);margin:8px 0 4px}
 select,input{width:100%;padding:11px;border-radius:10px;border:1px solid var(--br);background:var(--bg);color:var(--tx);font-size:15px}
 button.btn{border:0;border-radius:12px;padding:12px 16px;font-size:15px;font-weight:600;cursor:pointer;background:var(--pri);color:#fff}
-button.big{width:100%;padding:16px;font-size:17px}button.ok{background:var(--g)}button.no{background:var(--r)}button.sm{padding:8px 14px;font-size:14px}
+button.big{width:100%;padding:16px;font-size:17px}button.ok{background:var(--g)}button.no{background:var(--r)}button.lv{background:var(--lv)}button.sm{padding:8px 14px;font-size:14px}
+button.gr{background:var(--br);color:var(--tx)}
+button.cur{outline:3px solid var(--tx);outline-offset:2px}
 button:disabled{opacity:.5}
 .pill{font-size:12px;padding:3px 10px;border-radius:99px;font-weight:600;color:#fff;white-space:nowrap}
-.pw{background:var(--y)}.pa{background:var(--g)}.pd{background:var(--r)}.po{background:#5b7aa6}
+.pw{background:var(--y)}.pa{background:var(--g)}.pd{background:var(--r)}.po{background:#5b7aa6}.pl{background:var(--lv)}.pm{background:var(--ml)}
 .mut{color:var(--mut);font-size:13px}
 .bar{height:10px;background:var(--br);border-radius:9px;overflow:hidden;margin-top:6px;position:relative}
 .bar i{display:block;height:100%;border-radius:9px}
 .mk{position:absolute;top:0;bottom:0;width:2px;background:var(--tx);inset-inline-start:90%}
 .req{border-top:1px solid var(--br);padding:10px 0}.req:first-of-type{border-top:0}
 .empty{color:var(--mut);text-align:center;padding:14px}
+.seg{display:flex;gap:6px}.seg button{flex:1;padding:12px 6px}
 </style>
 </head>
 <body>
@@ -42,108 +46,215 @@ button:disabled{opacity:.5}
 </div>
 <script>
 const sb=supabase.createClient('https://cwhtcdmgmxbgwzljyhbm.supabase.co','sb_publishable_d52iDXAHBWeS5xmiR1quPQ_xgGNPkFR');
-const today=new Date().toLocaleDateString('en-CA'),tom=new Date(Date.now()+864e5).toLocaleDateString('en-CA');
-let D={people:[],groups:[],reqs:[],chk:[]},U=null,V='',GS=null,msg='',pick=null;
+const ds=t=>new Date(t).toLocaleDateString('en-CA');
+let today=ds(Date.now()),tom=ds(Date.now()+864e5);
+let D={people:[],groups:[],reqs:[],chk:[]},U=null,V='',GS=null,msg='',pick=null,AP=null,E=null,QS='',AL=null,RP=[],lastAl=0;
+try{lastAl=+localStorage.getItem('lastAl')||0}catch(x){}
 try{U=JSON.parse(localStorage.getItem('u')||'null')}catch(x){}
 const $=id=>document.getElementById(id);
 const e=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const P=id=>D.people.find(p=>p.id===id),G=id=>D.groups.find(g=>g.id===id);
 const isM=r=>r==='mgr'||r==='head',RN={student:'תלמיד',mech:'מחנך',mgr:'מנהל',head:'ראש ישיבה'};
+const nid=x=>{const s=String(x??'').replace(/\D/g,'');return s?s.padStart(9,'0'):''};
+const dup=(idn,pid)=>idn?D.people.find(p=>p.id!==pid&&nid(p.id_num)===idn):null;
 const studs=g=>D.people.filter(p=>p.role==='student'&&(g==null||p.shiur_id===g));
+const act=g=>studs(g).filter(p=>!p.miluim);
 const quota=g=>Math.max(1,Math.floor(studs(g).length*.1));
 const outOn=(g,d)=>D.reqs.filter(r=>r.status==='approved'&&r.date===d&&(P(r.person_id)||{}).shiur_id===g).length;
-const here=id=>D.chk.some(c=>c.person_id===id);
+const ck=id=>D.chk.find(c=>c.person_id===id);
+const here=id=>{const c=ck(id);return !!c&&c.status!=='left'};
+const leftN=g=>act(g).filter(s=>{const c=ck(s.id);return c&&c.status==='left'}).length;
+const now=()=>new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'});
 const fmt=d=>new Date(d+'T12:00').toLocaleDateString('he-IL',{weekday:'long',day:'numeric',month:'numeric'});
+async function hp(pw,salt){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(salt+pw));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 const nz=s=>String(s||'').replace(/["'׳״]/g,'').replace(/[-־]/g,' ').replace(/\s+/g,' ').trim();
 async function load(){
+ today=ds(Date.now());tom=ds(Date.now()+864e5);
  const r=await Promise.all([sb.from('people').select('*').limit(5000),sb.from('shiurim').select('*').order('id'),sb.from('requests').select('*').limit(5000),sb.from('checkins').select('*').eq('date',today).limit(5000)]);
  const er=r.map(x=>x.error).find(Boolean);
  if(er){$('app').innerHTML='<div class="card">שגיאת חיבור למסד הנתונים: '+e(er.message)+'</div>';throw er}
  D={people:r[0].data,groups:r[1].data,reqs:r[2].data,chk:r[3].data};
  if(!D.people.some(p=>isM(p.role))){const ins=await sb.from('people').insert({name:'תומר שוויקה',role:'mgr',smartphone:true});if(ins.error){$('app').innerHTML='<div class="card">שגיאה ביצירת מנהל ראשון: '+e(ins.error.message)+'</div>';throw ins.error}return load()}
+ await loadAl();
 }
+// ===== התראת בדיקת נוכחות =====
+async function loadAl(){try{const a=await sb.from('alerts').select('*').eq('active',true).order('id',{ascending:false}).limit(1);if(a.error){AL=null;RP=[];return}
+ AL=a.data[0]||null;if(AL&&Date.now()-new Date(AL.created_at)>12*36e5)AL=null;
+ RP=AL?((await sb.from('alert_replies').select('*').eq('alert_id',AL.id).limit(5000)).data||[]):[]}catch(x){AL=null;RP=[]}}
+const myRep=id=>RP.find(r=>r.person_id===id);
+function ping(){const me=U&&P(U.id);if(!AL||!me||me.role!=='student'||me.miluim||myRep(me.id)||lastAl===AL.id)return;
+ lastAl=AL.id;try{localStorage.setItem('lastAl',AL.id)}catch(x){}
+ try{navigator.vibrate&&navigator.vibrate([400,150,400,150,400])}catch(x){}
+ try{if(window.Notification&&Notification.permission==='granted')new Notification('🚨 בדיקת נוכחות',{body:AL.message||'סמן מיד אם אתה נוכח',tag:'al'+AL.id,requireInteraction:true})}catch(x){}}
+const typing=()=>{const a=document.activeElement;return a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)&&$('app').contains(a)};
+const sig=()=>(AL?AL.id:0)+'|'+RP.map(r=>r.person_id+r.status).join(',');
+async function live(){const b=sig();await loadAl();ping();if(sig()!==b&&!typing())render()}
+let lt;const liveD=()=>{clearTimeout(lt);lt=setTimeout(live,800)};
+const alStat=g=>{const l=act(g),p=[],a=[],n=[];l.forEach(s=>{const r=myRep(s.id);(r?(r.status==='present'?p:a):n).push(s)});return{l,p,a,n}};
+const hm=d=>new Date(d).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'});
+const alBox=(g,ctl)=>{if(!AL)return '';const x=alStat(g),pc=Math.round(x.p.length/(x.l.length||1)*100),gn=s=>g==null?' · '+e((G(s.shiur_id)||{}).name||''):'';
+ return `<div class="card" style="border:2px solid var(--r)"><div class="row"><h2>🚨 בדיקת נוכחות פעילה</h2><span class="mut">נשלחה ב-${hm(AL.created_at)}${AL.created_by?' ע״י '+e(AL.created_by):''}</span></div><div class="mut" style="margin-bottom:8px">${e(AL.message||'')}</div>
+ <div class="row" style="justify-content:flex-start;gap:6px"><span class="pill pa">נוכחים ${x.p.length}</span><span class="pill pd">לא בישיבה ${x.a.length}</span><span class="pill pw">לא השיבו ${x.n.length}</span><span class="mut">מתוך ${x.l.length}</span></div>
+ <div class="bar"><i style="width:${pc}%;background:${pc>=90?'var(--g)':'var(--r)'}"></i><span class="mk"></span></div>
+ ${g==null?D.groups.map(gg=>{const y=alStat(gg.id);return y.l.length?`<div class="row mut" style="margin-top:6px"><span>${e(gg.name)}</span><span>נוכחים ${y.p.length} · לא בישיבה ${y.a.length} · לא השיבו ${y.n.length}</span></div>`:''}).join(''):''}
+ ${x.n.length?`<details style="margin-top:10px"><summary>לא השיבו (${x.n.length})</summary>${x.n.map(s=>`<div class="mut">${s.smartphone?'':'📵 '}${e(s.name)}${gn(s)}</div>`).join('')}</details>`:''}
+ ${x.a.length?`<details style="margin-top:6px"><summary>סימנו שאינם בישיבה (${x.a.length})</summary>${x.a.map(s=>`<div class="mut">${e(s.name)}${gn(s)}</div>`).join('')}</details>`:''}
+ ${ctl?`<div class="row" style="margin-top:12px;justify-content:flex-start;gap:6px"><button class="btn sm" data-a="wa">שתף בוואטסאפ</button><button class="btn sm no" data-a="alend">סיים בדיקה</button></div>`:''}</div>`};
+const alSend=()=>`<div class="card"><h2>🚨 התראת בדיקת נוכחות</h2><div class="mut">כל התלמידים יתבקשו לסמן מיד אם הם נוכחים, ותראה כאן בזמן אמת מי השיב.</div><label>הודעה</label><input id="alm" value="חשש לביקורת – סמנו מיד אם אתם נוכחים בישיבה"><div style="margin-top:12px"><button class="btn big no" data-a="alsend">שלח התראה לכל התלמידים</button></div></div>`;
+const alMe=me=>{if(!AL||me.miluim)return '';const r=myRep(me.id),ps=r&&r.status==='present',ab=r&&r.status==='absent';
+ return `<div class="card" style="border:2px solid var(--r)${r?'':';background:rgba(210,77,63,.1)'}"><h2>🚨 בדיקת נוכחות</h2><div style="margin-bottom:8px">${e(AL.message||'')}</div>${r?`<div class="mut" style="margin-bottom:8px">השבת: <b>${ps?'נוכח':'לא בישיבה'}</b> · אפשר לשנות</div>`:'<div style="margin-bottom:8px;color:var(--r)"><b>נא לסמן עכשיו</b></div>'}<div class="seg"><button class="btn ${ab?'gr':'ok'}${ps?' cur':''}" data-a="arp">✓ אני נוכח עכשיו</button><button class="btn ${ps?'gr':'no'}${ab?' cur':''}" data-a="arn">אני לא בישיבה כרגע</button></div></div>`};
 const pill=s=>({pending:'<span class="pill pw">ממתין</span>',approved:'<span class="pill pa">אושר</span>',rejected:'<span class="pill pd">נדחה</span>'})[s];
-const bar=(l,n,t)=>{const p=Math.round(n/(t||1)*100);return `<div class="row"><b>${e(l)}</b><span class="mut">${n}/${t} · ${p}% (יעד 90%)</span></div><div class="bar"><i style="width:${p}%;background:${p>=90?'var(--g)':'var(--r)'}"></i><span class="mk"></span></div>`};
+const bar=(l,n,t,x)=>{const p=Math.round(n/(t||1)*100);return `<div class="row"><b>${e(l)}</b><span class="mut">${n}/${t} · ${p}% (יעד 90%)${x?' · '+x:''}</span></div><div class="bar"><i style="width:${p}%;background:${p>=90?'var(--g)':'var(--r)'}"></i><span class="mk"></span></div>`};
 const meter=(g,d)=>{const u=outOn(g,d),a=quota(g),c=u>a?'var(--r)':u===a?'var(--y)':'var(--g)';return `<div class="row"><b>מכסת יציאות</b><span class="mut">${u} מתוך ${a}</span></div><div class="bar"><i style="width:${Math.min(100,u/a*100)}%;background:${c}"></i></div>`};
-const presentN=g=>studs(g).filter(s=>here(s.id)).length;
+const presentN=g=>act(g).filter(s=>here(s.id)).length;
+const milN=g=>studs(g).filter(s=>s.miluim).length;
+const extra=g=>{const a=[],m=milN(g),l=leftN(g);if(l)a.push(l+' יצאו במהלך היום');if(m)a.push(m+' במילואים');return a.join(' · ')};
+const outToday=id=>D.reqs.some(r=>r.person_id===id&&r.date===today&&r.status==='approved');
+const stPill=s=>{const c=ck(s.id),pe=D.reqs.some(r=>r.person_id===s.id&&r.date===today&&r.status==='pending');
+ return s.miluim?'<span class="pill pm">🪖 מילואים</span>':outToday(s.id)?'<span class="pill po">יצא באישור</span>':c&&c.status==='left'?`<span class="pill pl">יצא ${e(c.left_at||'')}</span>`:c?'<span class="pill pa">נוכח</span>':pe?'<span class="pill pw">בקשה ממתינה</span>':'<span class="pill pd">לא דיווח</span>'};
 
-function loginV(){
- return `<div class="card" style="margin-top:20px"><h2>כניסה</h2><label>שם פרטי ומשפחה</label><input id="ln" autocomplete="off" placeholder="למשל: יצחק כהן"><div style="margin-top:12px"><button class="btn big" data-a="login">כניסה</button></div><div class="mut" style="margin-top:10px">${pick?'יש כמה בשם הזה, מי אתה?'+pick.map(p=>`<div style="margin-top:8px"><button class="btn sm" data-a="pick" data-id="${p.id}">${e(p.name)} · ${RN[p.role]}${G(p.shiur_id)?' · '+e(G(p.shiur_id).name):''}</button></div>`).join(''):e(msg)}</div></div>`}
+function pwV(){const n=!AP.pw;return `<div class="card" style="margin-top:20px"><h2>${n?'קביעת סיסמה':'סיסמה'} – ${e(AP.name)}</h2>${n?'<div class="mut">זו הכניסה הראשונה שלך. קבע סיסמה.</div>':''}<label>${n?'סיסמה חדשה':'סיסמה'}</label><input id="lp" type="password" autocomplete="off">${n?'<label>אימות סיסמה</label><input id="lp2" type="password">':''}<div style="margin-top:12px"><button class="btn big" data-a="pw">המשך</button></div><div class="mut" style="margin-top:10px">${e(msg)}</div><div style="margin-top:8px"><button class="btn sm" data-a="pwx">ביטול</button></div></div>`}
+function loginV(){if(AP)return pwV();
+ const nf=D.people.some(p=>p.role!=='student'&&!nid(p.id_num));
+ return `<div class="card" style="margin-top:20px"><h2>כניסה</h2><label>תעודת זהות</label><input id="ln" ${nf?'':'inputmode="numeric"'} autocomplete="off" placeholder="9 ספרות"><div style="margin-top:12px"><button class="btn big" data-a="login">כניסה</button></div>${nf?'<div class="mut" style="margin-top:8px">איש צוות שעדיין אין לו ת״ז במערכת יכול להיכנס עם שמו המלא, ולהגדיר ת״ז בלשונית הניהול.</div>':''}<div class="mut" style="margin-top:10px">${pick?'נמצאו כמה אנשים עם אותה ת״ז. מי אתה?'+pick.map(p=>`<div style="margin-top:8px"><button class="btn sm" data-a="pick" data-id="${p.id}">${e(p.name)} · ${RN[p.role]}${G(p.shiur_id)?' · '+e(G(p.shiur_id).name):''}</button></div>`).join(''):e(msg)}</div></div>`}
 
 function meV(me){
- const mine=D.reqs.filter(r=>r.person_id===me.id).sort((a,b)=>b.id-a.id),fr=D.people.filter(p=>p.role==='student'&&p.shiur_id===me.shiur_id&&!p.smartphone&&p.id!==me.id),d=here(me.id);
- return `<div class="card"><b>שלום ${e(me.name)}</b> <span class="mut">· ${e((G(me.shiur_id)||{}).name||'')}</span></div>
- <div class="card"><h2>נוכחות היום</h2><button class="btn big ${d?'':'ok'}" data-a="checkin" ${d?'disabled':''}>${d?'✓ סומנת כנוכח היום':'אני נוכח היום'}</button></div>
+ const mine=D.reqs.filter(r=>r.person_id===me.id).sort((a,b)=>b.id-a.id),fr=D.people.filter(p=>p.role==='student'&&p.shiur_id===me.shiur_id&&!p.smartphone&&!p.miluim&&p.id!==me.id),c=ck(me.id),st=!c?'n':c.status==='left'?'l':'p';
+ const sbt=(k,a,t,cls)=>`<button class="btn ${st===k?cls+' cur':'gr'}" data-a="${a}">${t}</button>`;
+ const stat=me.miluim?`<div class="card"><h2>הסטטוס שלי</h2><span class="pill pm">🪖 במילואים / שירות פעיל</span><div class="mut" style="margin-top:8px">אתה לא נספר בנוכחות היומית עד שתחזור.</div><div style="margin-top:12px"><button class="btn big" data-a="mil0">חזרתי לישיבה</button></div></div>`
+ :`<div class="card"><h2>הסטטוס שלי היום</h2><div class="mut" style="margin-bottom:10px">${st==='p'?'מסומן נוכח'+(c.reported_by&&c.reported_by!==me.name?' (דווח ע״י '+e(c.reported_by)+')':''):st==='l'?'יצאת בשעה '+e(c.left_at||''):'עדיין לא דיווחת היום'}</div><div class="seg">${sbt('p','my_p','✓ נוכח','ok')}${sbt('l','my_l','יצאתי','lv')}${sbt('n','my_n','לא נוכח','no')}</div><div style="margin-top:12px"><button class="btn sm gr" data-a="mil1">🪖 אני במילואים / שירות פעיל</button></div></div>`;
+ const np=window.Notification&&Notification.permission==='default'?`<div class="card"><div class="row"><span class="mut">כדי לקבל התראה על בדיקת נוכחות גם כשהאתר ברקע</span><button class="btn sm" data-a="nperm">🔔 אפשר התראות</button></div></div>`:'';
+ return `${alMe(me)}<div class="card"><b>שלום ${e(me.name)}</b> <span class="mut">· ${e((G(me.shiur_id)||{}).name||'')}</span></div>
+ ${stat}${np}
  ${fr.length?`<div class="card"><h2>דיווח עבור חברים בלי טלפון חכם</h2>${fr.map(f=>`<div class="req row"><span>📵 ${e(f.name)}</span>${here(f.id)?'<span class="pill pa">דווח ✓</span>':`<button class="btn sm" data-a="friend" data-id="${f.id}">ראיתי אותו – סמן נוכח</button>`}</div>`).join('')}</div>`:''}
  <div class="card"><h2>בקשת יציאה</h2><label>תאריך</label><input type="date" id="rd" value="${tom}" min="${today}"><label>סיבה</label><select id="rr"><option>רופא</option><option>משפחה</option><option>שמחה</option><option>אחר</option></select><div style="margin-top:12px"><button class="btn big" data-a="req">שלח בקשה</button></div></div>
  <div class="card"><h2>הבקשות שלי</h2>${mine.length?mine.map(r=>`<div class="req row"><span>${fmt(r.date)} · ${e(r.reason)}</span>${pill(r.status)}</div>`).join(''):'<div class="empty">אין בקשות</div>'}</div>`}
 
-function grpV(me){
- const g=me.role==='mech'?me.shiur_id:(GS||(D.groups[0]||{}).id);if(!g)return '<div class="card empty">אין שיעורים במערכת</div>';
- const l=studs(g).sort((a,b)=>a.name.localeCompare(b.name,'he')),pend=D.reqs.filter(r=>r.status==='pending'&&(P(r.person_id)||{}).shiur_id===g);
- const rows=l.map(s=>{const out=D.reqs.some(r=>r.person_id===s.id&&r.date===today&&r.status==='approved'),pe=D.reqs.some(r=>r.person_id===s.id&&r.date===today&&r.status==='pending'),h=D.chk.find(c=>c.person_id===s.id),n=D.reqs.filter(r=>r.person_id===s.id&&r.status==='approved').length;
-  const b=out?'<span class="pill po">יצא באישור</span>':h?'<span class="pill pa">נוכח</span>':pe?'<span class="pill pw">בקשה ממתינה</span>':'<span class="pill pd">לא דיווח</span>';
-  return `<div class="req row"><div>${s.smartphone?'':'📵 '}<b>${e(s.name)}</b><div class="mut">יציאות מאושרות: ${n}${h&&h.reported_by&&h.reported_by!==s.name?' · דווח ע״י '+e(h.reported_by):''}</div></div><div class="row" style="gap:6px">${b}${!h&&!out?`<button class="btn sm" data-a="mark" data-id="${s.id}">סמן נוכח</button>`:''}</div></div>`}).join('');
+function editV(me){if(!E)return '';const s=P(E);if(!s)return '';const m=isM(me.role),c=ck(s.id),ou=outToday(s.id);
+ const now_=s.miluim?'במילואים':ou?'יצא באישור':c?(c.status==='left'?'יצא בשעה '+e(c.left_at||''):'נוכח'):'לא דיווח';
+ return `<div class="card" style="border:2px solid var(--pri)"><div class="row"><h2>עריכה: ${e(s.name)}</h2><button class="btn sm" data-a="edx">סגור</button></div><div class="mut">מצב היום: ${now_}</div><div class="row" style="margin:10px 0;justify-content:flex-start;gap:6px"><button class="btn sm ok" data-a="stp">נוכח</button><button class="btn sm lv" data-a="stl">יצא</button><button class="btn sm" data-a="stn">לא דיווח</button><button class="btn sm" data-a="sto">יצא באישור</button></div><div><button class="btn sm ${s.miluim?'':'gr'}" data-a="emil">🪖 ${s.miluim?'בטל מילואים':'סמן במילואים / שירות פעיל'}</button></div>${m?`<label>שיעור</label><select id="eg">${D.groups.map(g=>`<option value="${g.id}" ${g.id===s.shiur_id?'selected':''}>${e(g.name)}</option>`).join('')}</select><label>טלפון חכם</label><select id="es"><option value="1" ${s.smartphone?'selected':''}>יש</option><option value="0" ${s.smartphone?'':'selected'}>אין</option></select><label>תעודת זהות</label><input id="ei" inputmode="numeric" value="${e(s.id_num||'')}"><div class="row" style="margin-top:12px"><button class="btn ok" data-a="esave">שמור</button><button class="btn no" data-a="edel">הסר תלמיד</button></div>`:''}</div>`}
+function grpV(me){return editV(me)+grpV0(me)}
+function grpV0(me){
+ const g=me.role==='mech'?me.shiur_id:(GS||(D.groups[0]||{}).id);if(!g||!G(g))return '<div class="card empty">אין שיעורים במערכת</div>';
+ const l=studs(g).sort((a,b)=>(a.miluim-b.miluim)||a.name.localeCompare(b.name,'he')),pend=D.reqs.filter(r=>r.status==='pending'&&(P(r.person_id)||{}).shiur_id===g);
+ const rows=l.map(s=>{const out=outToday(s.id),c=ck(s.id),n=D.reqs.filter(r=>r.person_id===s.id&&r.status==='approved').length;
+  return `<div class="req row"><div>${s.smartphone?'':'📵 '}<b>${e(s.name)}</b><div class="mut">${s.id_num?'ת״ז '+e(s.id_num)+' · ':'<span style="color:var(--r)">אין ת״ז</span> · '}יציאות מאושרות: ${n}${c&&c.reported_by&&c.reported_by!==s.name?' · דווח ע״י '+e(c.reported_by):''}</div></div><div class="row" style="gap:6px">${stPill(s)}<button class="btn sm" data-a="edit" data-id="${s.id}">✎</button>${!here(s.id)&&!out&&!s.miluim?`<button class="btn sm" data-a="mark" data-id="${s.id}">סמן נוכח</button>`:''}</div></div>`}).join('');
  return `${me.role==='mech'?'':`<div class="card"><label>שיעור</label><select id="gs">${D.groups.map(x=>`<option value="${x.id}" ${x.id===g?'selected':''}>${e(x.name)}</option>`).join('')}</select></div>`}
- <div class="card"><h2>${e(G(g).name)}</h2>${bar('נוכחות היום',presentN(g),l.length)}<div style="margin-top:12px">${meter(g,today)}</div></div>
+ ${alBox(g,false)}
+ <div class="card"><h2>${e(G(g).name)}</h2>${bar('נוכחות היום',presentN(g),act(g).length,extra(g))}<div style="margin-top:12px">${meter(g,today)}</div></div>
  <div class="card"><h2>בקשות ממתינות (${pend.length})</h2>${pend.length?pend.map(r=>{const s=P(r.person_id);return `<div class="req"><div class="row"><b>${e(s.name)}</b><span class="mut">${fmt(r.date)} · ${e(r.reason)}</span></div>${meter(g,r.date)}${outOn(g,r.date)>=quota(g)?'<div class="mut" style="color:var(--r)">⚠ המכסה מלאה בתאריך הזה</div>':''}<div class="row" style="margin-top:8px;justify-content:flex-start"><button class="btn sm ok" data-a="ok" data-id="${r.id}">אשר</button><button class="btn sm no" data-a="no" data-id="${r.id}">דחה</button></div></div>`}).join(''):'<div class="empty">אין בקשות ממתינות</div>'}</div>
  <div class="card"><h2>התלמידים (${l.length})</h2>${rows||'<div class="empty">אין תלמידים</div>'}</div>`}
 
+function stuRes(q){q=nz(q);const d=q.replace(/\D/g,'');if(q.length<2)return '<div class="mut">הקלד לפחות 2 תווים של שם או ת״ז</div>';
+ const r=studs().filter(s=>(d&&d.length>=2&&String(s.id_num||'').includes(d))||nz(s.name).includes(q)).sort((a,b)=>a.name.localeCompare(b.name,'he')).slice(0,30);
+ return r.length?r.map(s=>`<div class="req row"><div><b>${e(s.name)}</b><div class="mut">${e((G(s.shiur_id)||{}).name||'ללא שיעור')}${s.id_num?' · ת״ז '+e(s.id_num):''}</div></div><div class="row" style="gap:6px"><button class="btn sm" data-a="aedit" data-id="${s.id}">✎</button><button class="btn sm no" data-a="del" data-id="${s.id}">הסר</button></div></div>`).join(''):'<div class="empty">לא נמצאו תלמידים</div>'}
 function admV(me){
- const staff=D.people.filter(p=>p.role!=='student'),all=studs(),n=all.filter(s=>here(s.id)).length;
- return `<div class="card"><h2>נוכחות היום – יעד 90%</h2><div style="margin-bottom:14px">${bar('כלל הישיבה',n,all.length)}</div>${D.groups.map(g=>`<div style="margin-bottom:12px">${bar(g.name,presentN(g.id),studs(g.id).length)}</div>`).join('')}</div>
- <div class="card"><h2>רבנים ומנהלים (${staff.length})</h2>${staff.map(s=>`<div class="req row"><span><b>${e(s.name)}</b> <span class="mut">· ${RN[s.role]}${G(s.shiur_id)?' · '+e(G(s.shiur_id).name):''}</span></span>${s.id===me.id?'':`<button class="btn sm no" data-a="rmstaff" data-id="${s.id}">הסר</button>`}</div>`).join('')}
- <label>הוספה – שם פרטי ומשפחה</label><input id="sn"><label>תפקיד</label><select id="sr"><option value="mech">מחנך</option><option value="mgr">מנהל</option></select><label>שיעור (למחנך)</label><select id="sg"><option value="">—</option>${D.groups.map(g=>`<option value="${g.id}">${e(g.name)}</option>`).join('')}</select><div style="margin-top:12px"><button class="btn big" data-a="addstaff">הוסף</button></div></div>
- <div class="card"><h2>ייבוא תלמידים מאקסל</h2><p class="mut">עמודות: שם מלא, כיתה (ואופציונלי: טלפון חכם – "לא"). שיעורים ו׳–ח׳ נכנסים לקבוצת "בוגרים", וכולל ל"אברכים". עמודות ת״ז וטלפון אינן נקראות. שמות שכבר קיימים לא יוכפלו.</p><input type="file" id="xf" accept=".xlsx,.xls,.csv"></div>`}
+ const staff=D.people.filter(p=>p.role!=='student'),all=studs(),A=act(),n=A.filter(s=>here(s.id)).length,mil=all.length-A.length,noid=all.filter(s=>!nid(s.id_num)).length;
+ return `${AL?alBox(null,true):alSend()}${nid(me.id_num)?'':`<div class="card warn"><b>⚠ לא הוגדרה לך תעודת זהות</b><div class="mut">הגדר אותה ברשימת "רבנים ומנהלים" למטה, כדי שתוכל להיכנס עם ת״ז.</div></div>`}
+ <div class="card"><h2>נוכחות היום – יעד 90%</h2><div style="margin-bottom:14px">${bar('כלל הישיבה',n,A.length,mil?mil+' במילואים':'')}</div>${D.groups.map(g=>`<div style="margin-bottom:12px">${bar(g.name,presentN(g.id),act(g.id).length,extra(g.id))}</div>`).join('')}</div>
+ <div class="card"><h2>ניהול תלמידים (${all.length})</h2>${noid?`<div class="mut" style="color:var(--r);margin-bottom:6px">⚠ ל-${noid} תלמידים אין ת״ז במערכת, והם לא יוכלו להיכנס</div>`:''}<label>חיפוש תלמיד להסרה או לעריכה (שם או ת״ז)</label><input id="qs" value="${e(QS)}" autocomplete="off"><div id="sres" style="margin-top:6px">${stuRes(QS)}</div></div>
+ <div class="card"><h2>הוספת תלמיד</h2><label>שם מלא</label><input id="an"><label>תעודת זהות (נדרשת לכניסה)</label><input id="ai" inputmode="numeric"><label>שיעור</label><select id="ag">${D.groups.map(g=>`<option value="${g.id}">${e(g.name)}</option>`).join('')}</select><label>טלפון חכם</label><select id="as"><option value="1">יש</option><option value="0">אין</option></select><div style="margin-top:12px"><button class="btn big" data-a="addstud">הוסף תלמיד</button></div></div>
+ <div class="card"><h2>רבנים ומנהלים (${staff.length})</h2>${staff.map(s=>`<div class="req"><div class="row"><span><b>${e(s.name)}</b> <span class="mut">· ${RN[s.role]}${G(s.shiur_id)?' · '+e(G(s.shiur_id).name):''}</span></span><span class="row" style="gap:6px"><button class="btn sm" data-a="rstpw" data-id="${s.id}">${s.id===me.id?'שנה סיסמה':'אפס סיסמה'}</button>${s.id===me.id?'':`<button class="btn sm no" data-a="rmstaff" data-id="${s.id}">הסר</button>`}</span></div><div class="row" style="margin-top:6px;flex-wrap:nowrap"><input id="si${s.id}" inputmode="numeric" value="${e(s.id_num||'')}" placeholder="ת״ז" style="padding:8px"><button class="btn sm" data-a="sid" data-id="${s.id}">שמור ת״ז</button></div></div>`).join('')}
+ <label>הוספה – שם פרטי ומשפחה</label><input id="sn"><label>תעודת זהות</label><input id="sz" inputmode="numeric"><label>תפקיד</label><select id="sr"><option value="mech">מחנך</option><option value="mgr">מנהל</option></select><label>שיעור (למחנך)</label><select id="sg"><option value="">—</option>${D.groups.map(g=>`<option value="${g.id}">${e(g.name)}</option>`).join('')}</select><label>סיסמה התחלתית (אפשר להשאיר ריק, והוא יקבע אותה בכניסה הראשונה)</label><input id="sp"><div style="margin-top:12px"><button class="btn big" data-a="addstaff">הוסף</button></div></div>
+ <div class="card"><h2>ייבוא תלמידים מאקסל</h2><p class="mut">רמת ארבל נקראת מעמודת "שם המוסד" ונוצרת כקבוצה נפרדת. תלמיד שכבר קיים יועבר לקבוצה הנכונה ולא יוכפל.</p><p class="mut">עמודות: שם מלא, כיתה, מספר ת״ז (נדרש לכניסה), ואופציונלי: טלפון חכם – "לא". שיעורים ו׳–ח׳ נכנסים לקבוצת "בוגרים", וכולל ל"אברכים".</p><input type="file" id="xf" accept=".xlsx,.xls,.csv"></div>`}
 
 function render(){
  const me=U&&P(U.id);$('lo').style.display=me?'':'none';
+ document.title=me&&AL&&me.role==='student'&&!me.miluim&&!myRep(me.id)?'🚨 בדיקת נוכחות!':'נוכחות ויציאות';
  if(!me){U=null;$('tabs').innerHTML='';$('app').innerHTML=loginV();return}
  const tabs=me.role==='student'?[]:me.role==='mech'?['group']:['group','admin'];
  V=me.role==='student'?'me':tabs.includes(V)?V:tabs[0];
  $('tabs').innerHTML=tabs.length>1?tabs.map(t=>`<button data-a="tab" data-id="${t}" class="${V===t?'on':''}">${t==='group'?'שיעורים':'ניהול'}</button>`).join(''):'';
  $('app').innerHTML=(V==='me'?meV(me):V==='group'?grpV(me):admV(me))+(msg?`<div class="card">${e(msg)}</div>`:'');
 }
-function enter(p){U={id:p.id};localStorage.setItem('u',JSON.stringify(U));pick=null;msg='';V='';render()}
+function tryEnter(p){if(p.role!=='student'){AP=p;pick=null;msg='';render()}else enter(p)}
+function enter(p){AP=null;U={id:p.id};localStorage.setItem('u',JSON.stringify(U));pick=null;msg='';V='';render()}
 function login(v){
- const w=nz(v).split(' ').filter(Boolean);msg='';pick=null;
- if(w.length<2){msg='נא להקליד שם פרטי ומשפחה';return render()}
- const m=D.people.filter(p=>{const n=nz(p.name).split(' ');return w.every(x=>n.includes(x))});
- if(!m.length){msg='השם לא נמצא ברשימה. בדוק איות או פנה להנהלה';return render()}
+ v=String(v||'');msg='';pick=null;
+ if(/[^\d\s\-]/.test(v)){const q=nz(v),m=D.people.filter(p=>p.role!=='student'&&!nid(p.id_num)&&nz(p.name)===q);if(m.length===1)return tryEnter(m[0]);msg='נא להקליד מספר תעודת זהות';return render()}
+ const d=nid(v);if(d.replace(/^0+/,'').length<5){msg='נא להקליד מספר תעודת זהות מלא';return render()}
+ const m=D.people.filter(p=>nid(p.id_num)===d);
+ if(!m.length){msg='תעודת הזהות לא נמצאה במערכת. בדוק את המספר או פנה להנהלה';return render()}
  if(m.length>1){pick=m;return render()}
- enter(m[0])}
+ tryEnter(m[0])}
 
 async function imp(f){
  if(!f)return;let t='';
  try{const wb=XLSX.read(await f.arrayBuffer(),{type:'array'}),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''});
-  const gn=c=>{c=String(c).trim();return /^שיעור\s*[ו-ח]$/.test(c)?'בוגרים':c==='כולל'?'אברכים':c||'ללא שיעור'};
+  const gn=r=>{const c=String(r['כיתה']||r['שיעור']||'').trim();return /ארבל/.test(r['שם המוסד'])?'רמת ארבל':/^שיעור\s*[ו-ח]$/.test(c)?'בוגרים':c==='כולל'?'אברכים':c||'ללא שיעור'};
   const gm={};D.groups.forEach(g=>gm[g.name]=g.id);
-  const names=[...new Set(rows.map(r=>gn(r['כיתה']||r['שיעור'])))].filter(n=>!gm[n]);
+  const names=[...new Set(rows.map(gn))].filter(n=>!gm[n]);
   if(names.length){const r=await sb.from('shiurim').insert(names.map(name=>({name}))).select();if(r.error)throw r.error;r.data.forEach(g=>gm[g.name]=g.id)}
-  const ex=new Set(D.people.map(p=>p.name+'|'+p.shiur_id));const add=[];
-  rows.forEach(r=>{const name=String(r['שם מלא']||r['שם']||'').trim();if(!name)return;const sid=gm[gn(r['כיתה']||r['שיעור'])],role=/מחנך/.test(r['תפקיד'])?'mech':/מנהל/.test(r['תפקיד'])?'mgr':'student',k=name+'|'+sid;if(ex.has(k))return;ex.add(k);add.push({name,role,shiur_id:sid,smartphone:String(r['טלפון חכם']).trim()!=='לא'})});
+  const ex=new Set(D.people.filter(p=>p.role!=='student').map(p=>p.name+p.role)),byId={},byName={},upd=[],add=[];D.people.filter(p=>p.role==='student').forEach(p=>{if(p.id_num)byId[nid(p.id_num)]=p;(byName[p.name]=byName[p.name]||[]).push(p)});
+  rows.forEach(r=>{const name=String(r['שם מלא']||r['שם']||'').trim();if(!name)return;const sid=gm[gn(r)],role=/מחנך/.test(r['תפקיד'])?'mech':/מנהל/.test(r['תפקיד'])?'mgr':'student';const idn=(x=>x.length>=5?x.padStart(9,'0'):null)(String(r['מספר ת"ז']||r['מספר ת״ז']||r['ת"ז']||r['ת״ז']||'').replace(/\D/g,''));
+  if(role==='student'){const o=idn?byId[idn]:null;
+   if(o){if(o.id&&o.shiur_id!==sid)upd.push([o.id,sid,null]);return}
+   const l=(byName[name]||[]).filter(p=>!p.id_num&&!p.cl);
+   if(idn&&l.length){const c=l[0];c.cl=1;byId[idn]=c;upd.push([c.id,sid,idn]);return}
+   if(!idn&&(byName[name]||[]).length)return;
+   if(idn)byId[idn]={id:null,shiur_id:sid};else(byName[name]=byName[name]||[]).push({id:null,cl:1})}
+  else{if(ex.has(name+role))return;ex.add(name+role)}
+  add.push({name,role,id_num:idn,shiur_id:sid,smartphone:String(r['טלפון חכם']).trim()!=='לא'})});
   for(let i=0;i<add.length;i+=200){const r=await sb.from('people').insert(add.slice(i,i+200));if(r.error)throw r.error}
-  t='נוספו '+add.length+' אנשים'}catch(x){t='שגיאה בייבוא: '+(x.message||'לא ניתן לקרוא את הקובץ')}
+  for(const u of upd){const r=await sb.from('people').update(u[2]?{shiur_id:u[1],id_num:u[2]}:{shiur_id:u[1]}).eq('id',u[0]);if(r.error)throw r.error}t='נוספו '+add.length+', עודכנו '+upd.length}catch(x){t='שגיאה בייבוא: '+(x.message||'לא ניתן לקרוא את הקובץ')}
  msg=t;await load();render()}
+
+// הסרת אדם כולל הנוכחות והבקשות שלו (כדי שהמחיקה לא תיחסם)
+async function rmPerson(pid){await sb.from('alert_replies').delete().eq('person_id',pid);await sb.from('checkins').delete().eq('person_id',pid);await sb.from('requests').delete().eq('person_id',pid);return sb.from('people').delete().eq('id',pid)}
 
 document.addEventListener('click',async ev=>{
  const t=ev.target.closest('[data-a]');if(!t)return;const a=t.dataset.a,id=+t.dataset.id||t.dataset.id,me=U&&P(U.id);
  if(a==='login')return login($('ln').value);
- if(a==='pick')return enter(P(id));
+ if(a==='pick')return tryEnter(P(id));
  if(a==='logout'){U=null;localStorage.removeItem('u');msg='';return render()}
- if(a==='tab'){V=id;msg='';return render()}
+ if(a==='tab'){V=id;msg='';E=null;return render()}
+ if(a==='pwx'){AP=null;msg='';return render()}
+ if(a==='pw'){const p=AP,v=$('lp').value;
+  if(!p.pw){if(v.length<4){msg='סיסמה של 4 תווים לפחות';return render()}if(v!==$('lp2').value){msg='הסיסמאות לא זהות';return render()}
+   const sl=crypto.randomUUID().slice(0,8),r=await sb.from('people').update({pw:sl+':'+await hp(v,sl)}).eq('id',p.id);if(r.error){msg='שגיאה: '+r.error.message;return render()}await load();return enter(P(p.id))}
+  const q=p.pw.split(':');if(await hp(v,q[0])!==q[1]){msg='סיסמה שגויה';return render()}return enter(p)}
+ if(a==='edit'){E=id;msg='';render();return window.scrollTo(0,0)}
+ if(a==='aedit'){const s=P(id);E=id;V='group';if(s&&s.shiur_id)GS=s.shiur_id;msg='';render();return window.scrollTo(0,0)}
+ if(a==='edx'){E=null;return render()}
  const run=async f=>{t.disabled=true;msg='';const r=await f();if(r&&r.error)msg='שגיאה: '+r.error.message;await load();render()};
- const ci=(pid,by)=>sb.from('checkins').upsert({person_id:pid,date:today,reported_by:by},{onConflict:'person_id,date'});
- if(a==='checkin')return run(()=>ci(me.id,me.name));
- if(a==='friend'||a==='mark')return run(()=>ci(id,me.name));
+ const ci=(pid,by,s='present')=>sb.from('checkins').upsert({person_id:pid,date:today,reported_by:by,status:s,left_at:s==='left'?now():null},{onConflict:'person_id,date'});
+ const unci=pid=>sb.from('checkins').delete().eq('person_id',pid).eq('date',today);
+ const setMil=(pid,v)=>sb.from('people').update({miluim:v}).eq('id',pid);
+ if(a==='my_p'||a==='checkin')return run(()=>ci(me.id,me.name));
+ if(a==='my_l')return run(()=>ci(me.id,me.name,'left'));
+ if(a==='my_n')return run(()=>unci(me.id));
+ if(a==='mil1'){if(!confirm('לסמן שאתה במילואים / בשירות פעיל?'))return;return run(()=>setMil(me.id,true))}
+ if(a==='mil0')return run(()=>setMil(me.id,false));
+ const rep=(pid,s)=>sb.from('alert_replies').upsert({alert_id:AL.id,person_id:pid,status:s,reported_by:me.name},{onConflict:'alert_id,person_id'});
+ if(a==='nperm'){try{await Notification.requestPermission()}catch(x){}return render()}
+ if(a==='arp'||a==='arn'){if(!AL)return;return run(async()=>{const r=await rep(me.id,a==='arp'?'present':'absent');if(r.error)return r;if(a==='arp')return ci(me.id,me.name);const c=ck(me.id);if(c&&c.status!=='left')return ci(me.id,me.name,'left');return r})}
+ if(a==='friend')return run(async()=>{if(AL){const r=await rep(id,'present');if(r.error)return r}return ci(id,me.name)});
+ if(a==='mark')return run(()=>ci(id,me.name));
+ if(a==='alsend'){const m=$('alm').value.trim()||'בדיקת נוכחות – סמנו מיד';if(!confirm('לשלוח התראת בדיקת נוכחות לכל התלמידים?'))return;return run(async()=>{await sb.from('alerts').update({active:false}).eq('active',true);return sb.from('alerts').insert({message:m,created_by:me.name})})}
+ if(a==='alend'){if(!confirm('לסיים את בדיקת הנוכחות? ההתראה תיעלם אצל התלמידים.'))return;return run(()=>sb.from('alerts').update({active:false}).eq('id',AL.id))}
+ if(a==='wa'){if(AL)window.open('https://wa.me/?text='+encodeURIComponent('🚨 בדיקת נוכחות: '+(AL.message||'')+'\nלסימון: '+location.origin+location.pathname),'_blank');return}
  if(a==='req')return run(()=>sb.from('requests').insert({person_id:me.id,date:$('rd').value||tom,reason:$('rr').value}));
  if(a==='ok'||a==='no')return run(()=>sb.from('requests').update({status:a==='ok'?'approved':'rejected',decided_by:me.name}).eq('id',id));
- if(a==='addstaff'){const n=$('sn').value.trim(),r=$('sr').value,g=$('sg').value;if(!n){msg='נא למלא שם';return render()}return run(()=>sb.from('people').insert({name:n,role:r,shiur_id:r==='mech'&&g?+g:null,smartphone:true}))}
- if(a==='rmstaff')return run(()=>sb.from('people').delete().eq('id',id));
+ const st=async(pid,m)=>{await sb.from('requests').delete().eq('person_id',pid).eq('date',today).eq('status','approved');if(m==='p')return ci(pid,me.name);if(m==='l')return ci(pid,me.name,'left');const d=await unci(pid);if(m==='o')return sb.from('requests').insert({person_id:pid,date:today,reason:'עדכון הנהלה',status:'approved',decided_by:me.name});return d};
+ if(a==='stp'||a==='stn'||a==='sto'||a==='stl')return run(()=>st(E,a[2]));
+ if(a==='emil'){const s=P(E);return run(()=>setMil(E,!s.miluim))}
+ if(a==='esave'){const iv=nid($('ei').value)||null,dd=dup(iv,E);if(dd){msg='ת״ז זו כבר שייכת ל'+dd.name;return render()}return run(()=>sb.from('people').update({shiur_id:+$('eg').value,smartphone:$('es').value==='1',id_num:iv}).eq('id',E))}
+ if(a==='edel'){if(!confirm('להסיר את '+P(E).name+' מהמערכת?'))return;const x=E;E=null;return run(()=>rmPerson(x))}
+ if(a==='del'){const s=P(id);if(!confirm('להסיר את '+s.name+' מהמערכת?\nגם הנוכחות והבקשות שלו יימחקו.'))return;if(E===id)E=null;return run(()=>rmPerson(id))}
+ if(a==='addstud'){const n=$('an').value.trim(),iv=nid($('ai').value)||null;if(!n){msg='נא למלא שם';return render()}const dd=dup(iv);if(dd){msg='ת״ז זו כבר שייכת ל'+dd.name;return render()}if(!iv&&!confirm('בלי ת״ז התלמיד לא יוכל להיכנס. להוסיף בכל זאת?'))return;return run(()=>sb.from('people').insert({name:n,role:'student',id_num:iv,shiur_id:+$('ag').value||null,smartphone:$('as').value==='1'}))}
+ if(a==='sid'){const iv=nid($('si'+id).value)||null,dd=dup(iv,id);if(dd){msg='ת״ז זו כבר שייכת ל'+dd.name;return render()}return run(()=>sb.from('people').update({id_num:iv}).eq('id',id))}
+ if(a==='rstpw')return run(()=>sb.from('people').update({pw:null}).eq('id',id).then(r=>{if(id===me.id){U=null;localStorage.removeItem('u')}return r}));
+ if(a==='addstaff'){const n=$('sn').value.trim(),iv=nid($('sz').value)||null,r=$('sr').value,g=$('sg').value;if(!n){msg='נא למלא שם';return render()}if(!iv){msg='נא למלא תעודת זהות';return render()}const dd=dup(iv);if(dd){msg='ת״ז זו כבר שייכת ל'+dd.name;return render()}const pv=$('sp').value;let pw=null;if(pv){const sl=crypto.randomUUID().slice(0,8);pw=sl+':'+await hp(pv,sl)}return run(()=>sb.from('people').insert({name:n,role:r,id_num:iv,shiur_id:r==='mech'&&g?+g:null,smartphone:true,pw}))}
+ if(a==='rmstaff'){if(!confirm('להסיר את '+P(id).name+'?'))return;return run(()=>rmPerson(id))}
 });
-document.addEventListener('change',ev=>{if(ev.target.id==='gs'){GS=+ev.target.value;render()}if(ev.target.id==='xf')imp(ev.target.files[0])});
+document.addEventListener('change',ev=>{if(ev.target.id==='gs'){GS=+ev.target.value;E=null;render()}if(ev.target.id==='xf')imp(ev.target.files[0])});
+document.addEventListener('input',ev=>{if(ev.target.id==='qs'){QS=ev.target.value;$('sres').innerHTML=stuRes(QS)}});
 document.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&ev.target.id==='ln')login(ev.target.value)});
-(async()=>{await load();render()})();
+(async()=>{await load();ping();render()})();
+// עדכון חי: Realtime של Supabase, ובנוסף בדיקה כל 45 שניות וכשחוזרים לאתר
+try{sb.channel('alerts').on('postgres_changes',{event:'*',schema:'public',table:'alerts'},liveD).on('postgres_changes',{event:'*',schema:'public',table:'alert_replies'},()=>{const me=U&&P(U.id);if(me&&me.role!=='student')liveD()}).subscribe()}catch(x){}
+setInterval(()=>{if(!document.hidden)live()},45000);
+document.addEventListener('visibilitychange',async()=>{if(!document.hidden&&!typing()){await load();ping();render()}});
 </script>
 </body>
 </html>
